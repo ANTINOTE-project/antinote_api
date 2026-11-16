@@ -500,7 +500,10 @@ final class SpecificInstanceParameters({
       return false;
     }
 
-    final weekNumber = getWeekNumberForDate(day);
+    final weekNumber = getWeekNumberForDate(
+      day,
+      forceRelativeToSchoolYear: true,
+    );
 
     if (!weekFrequencies.containsKey(weekNumber)) {
       return false;
