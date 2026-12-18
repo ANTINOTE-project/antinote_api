@@ -1,3 +1,4 @@
+import 'package:antinote_api/src/helpers/exceptions.dart';
 import 'package:antinote_api/src/helpers/serial.dart';
 
 extension MapJsonNavigatorExt<E> on Map<String, E> {
@@ -9,7 +10,9 @@ extension MapJsonNavigatorExt<E> on Map<String, E> {
       return value.value;
     }
 
-    return value as T;
+    if (value is T) return value;
+
+    throw JsonKeyError(key: key, expected: T, value: value, keys: keys);
   }
 
   bool getB(String key) {
