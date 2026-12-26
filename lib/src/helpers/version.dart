@@ -44,6 +44,9 @@ final class const RemoteVersion.fromVersionNumbers({
   }
 
   @override
+  String toString() => versionNumbers.join('.');
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is RemoteVersion && versionNumbers == other.versionNumbers);
