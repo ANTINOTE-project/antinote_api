@@ -5,6 +5,10 @@ import 'package:antinote_api/src/helpers/localization.dart';
 
 typedef OnTimePeriod = ({DateTime start, DateTime end});
 
+enum OffPeriodType { grades, homework, communication }
+
+typedef OffPeriodBoundary = ({OffPeriodType type, DateTime at});
+
 final class const OffTimeParameters({
   required final bool gradesPauseActive,
   required final int gradesHour,
@@ -119,5 +123,124 @@ final class const OffTimeParameters({
       start: date.copyWith(hour: 0),
       end: date.add(const Duration(days: 1)),
     );
+  }
+
+  List<OffPeriodBoundary> nextOffPeriodStarts(
+    DateTime after,
+    RemoteSession session,
+  ) {
+    final boundaries = <OffPeriodBoundary>[];
+
+    if (homeworkPauseActive) {
+      boundaries.add((
+        type: .homework,
+        at: _nextDailyOccurrence(after, homeworkStartHour),
+      ));
+    }
+
+    if (communicationPauseActive) {
+      final nextBoundary = _nextCommunicationBoundary(
+        after,
+        session,
+        isStart: true,
+      );
+      if (nextBoundary != null) {
+        boundaries.add((type: .communication, at: nextBoundary));
+      }
+    }
+
+    boundaries.sort((a, b) => a.at.compareTo(b.at));
+    return boundaries;
+  }
+
+  List<OffPeriodBoundary> nextOffPeriodEnds(
+    DateTime after,
+    RemoteSession session,
+  ) {
+    final boundaries = <OffPeriodBoundary>[];
+
+    boundaries.add((
+      type: .grades,
+      at: _nextDailyOccurrence(after, gradesPauseActive ? gradesHour : 0),
+    ));
+
+    if (homeworkPauseActive) {
+      boundaries.add((
+        type: .homework,
+        at: _nextDailyOccurrence(after, homeworkEndHour),
+      ));
+    }
+
+    if (communicationPauseActive) {
+      final nextBoundary = _nextCommunicationBoundary(
+        after,
+        session,
+        isStart: false,
+      );
+      if (nextBoundary != null) {
+        boundaries.add((type: .communication, at: nextBoundary));
+      }
+    }
+
+    boundaries.sort((a, b) => a.at.compareTo(b.at));
+    return boundaries;
+  }
+
+  DateTime _nextDailyOccurrence(DateTime after, int hour) {
+    final today = after.copyWith(
+      hour: hour,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+      microsecond: 0,
+    );
+
+    return today.isAfter(after) ? today : today.add(const Duration(days: 1));
+  }
+
+  DateTime? _nextCommunicationBoundary(
+    DateTime after,
+    RemoteSession session, {
+    required bool isStart,
+  }) {
+    final boundaries = <DateTime>[];
+    final holidays = communicationHolidays
+        ? session.instance.holidays
+        : const <Holiday>[];
+    final firstDayOffset = isStart ? 0 : -1;
+
+    for (var offset = firstDayOffset; offset <= 7; offset++) {
+      final day = after.toDay().add(.new(days: offset));
+      if (holidays.any((holiday) => holiday.contains(day))) continue;
+
+      if (communicationWeekend.contains(day.weekday)) {
+        final boundary = isStart ? day : day.add(const .new(days: 1));
+        if (boundary.isAfter(after)) boundaries.add(boundary);
+      } else if (communicationBusinessDays.contains(day.weekday)) {
+        final boundary = day.copyWith(
+          hour: isStart ? communicationStartHour : communicationEndHour,
+        );
+        final occursNextDay = communicationStartHour > communicationEndHour;
+        final adjustedBoundary = !isStart && occursNextDay
+            ? boundary.add(const .new(days: 1))
+            : boundary;
+        if (adjustedBoundary.isAfter(after)) {
+          boundaries.add(adjustedBoundary);
+        }
+      }
+    }
+
+    if (communicationHolidays) {
+      for (final holiday in holidays) {
+        final boundary = isStart
+            ? holiday.startDate.toDay()
+            : holiday.endDate.toDay().add(const .new(days: 1));
+        if (boundary.isAfter(after)) boundaries.add(boundary);
+      }
+    }
+
+    if (boundaries.isEmpty) return null;
+    boundaries.sort();
+    return boundaries.first;
   }
 }
